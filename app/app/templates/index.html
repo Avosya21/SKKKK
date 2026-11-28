@@ -1206,39 +1206,38 @@ jiraImportBtn.onclick = async () => {
     const started = (await r.json()).started || [];
     jiraModal.hide();
     await loadProjects();
-    watchJiraProgress(started.map((s) => s.project_id));
+    watchJiraProgress(started.map((s) => s.project_id), { includeErrors: true });
   } finally {
     PrimaryAnalitics.setButtonBusy(jiraImportBtn, false);
   }
 };
 
-// Ход загрузки: опрос раз в 5 с, пока хоть одна привязка в очереди или в работе; в скрытой вкладке не опрашиваем
-function watchJiraProgress(projectIds) {
+// Ход загрузки: опрос раз в 5 с, пока хоть одна привязка в очереди или в работе; в скрытой вкладке не опрашиваем.
+// includeErrors: после «Загрузить выбранные» оставляем ошибки этого прогона; при простом открытии страницы — нет.
+function watchJiraProgress(projectIds, { includeErrors = false } = {}) {
   const ids = Array.from(new Set(projectIds));
   if (jiraPollTimer) clearInterval(jiraPollTimer);
   if (!ids.length) return;
+  let showErrors = includeErrors;
   const tick = async () => {
     if (document.hidden) return;
-    const lines = [];
-    let busy = false;
+    const links = [];
     for (const id of ids) {
       const r = await PrimaryAnalitics.api('/projects/' + id + '/jira');
       if (!r.ok) continue;
-      for (const link of (await r.json()).links || []) {
-        if (link.status === 'queued' || link.status === 'running') busy = true;
-        lines.push((link.project_name || link.jira_key) + ': ' + (link.status === 'error' ? 'ошибка — ' : '') + (link.status_text || link.status));
-      }
+      links.push(...((await r.json()).links || []));
     }
-    const shown = busy || lines.some((line) => line.includes('ошибка — '));
-    jiraProgress.textContent = shown ? 'Загрузка из Jira. ' + lines.join(' · ') : '';
-    jiraProgress.classList.toggle('d-none', !shown);
-    if (!busy) { clearInterval(jiraPollTimer); jiraPollTimer = null; }
+    const view = PrimaryAnalitics.jiraHomeProgress(links, { includeErrors: showErrors });
+    if (view.busy) showErrors = true;
+    jiraProgress.textContent = view.text;
+    jiraProgress.classList.toggle('d-none', !view.text);
+    if (!view.busy) { clearInterval(jiraPollTimer); jiraPollTimer = null; }
   };
   tick();
   jiraPollTimer = setInterval(tick, 5000);
 }
 
-// Страницу открыли во время загрузки из Jira — показать её ход
+// Страницу открыли во время загрузки из Jira — показать только живой ход (не старые error и не idle-итоги)
 PrimaryAnalitics.api('/projects').then(async (r) => {
   if (!r.ok) return;
   const linked = (await r.json()).filter((p) => p.jira_key).map((p) => p.id);

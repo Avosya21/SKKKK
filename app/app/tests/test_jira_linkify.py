@@ -117,3 +117,72 @@ def test_known_issue_key_becomes_a_jira_link():
     assert rendered[8] == "ABC-1"
     again = _render([{"html": rendered[0], "spec": SPEC}])[0]
     assert again == rendered[0]
+
+
+def _eval_jira_home_progress(cases: list[dict]) -> list[dict]:
+    import html as html_lib
+    import tempfile
+
+    edge = _edge()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        page = root / "page.html"
+        profile = root / "profile"
+        page.write_text(
+            "<!DOCTYPE html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre>"
+            f"<script src=\"{APP_JS.as_uri()}\"></script><script>"
+            f"const cases = {json.dumps(cases, ensure_ascii=True)};"
+            "const out = cases.map((c) => PrimaryAnalitics.jiraHomeProgress(c.links, {includeErrors: !!c.includeErrors}));"
+            "document.getElementById('out').textContent = JSON.stringify(out);"
+            "</script></body>",
+            encoding="utf-8",
+        )
+        proc = subprocess.run(
+            [str(edge), "--headless=new", "--disable-gpu", "--no-first-run",
+             f"--user-data-dir={profile}", "--allow-file-access-from-files", "--dump-dom", page.as_uri()],
+            capture_output=True, timeout=40, check=False,
+        )
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")[-2000:]
+    dump = proc.stdout.decode("utf-8", "replace")
+    start = dump.find('<pre id="out">')
+    end = dump.find("</pre>", start)
+    assert start != -1 and end != -1, dump[-1500:]
+    return json.loads(html_lib.unescape(dump[start + len('<pre id="out">'):end]))
+
+
+def test_jira_home_progress_hides_idle_and_stale_errors():
+    """Стартовая не должна показывать idle-итоги и старые error при открытии страницы."""
+    index = (TEMPLATES / "index.html").read_text(encoding="utf-8")
+    assert "PrimaryAnalitics.jiraHomeProgress" in index
+    assert "watchJiraProgress(started.map((s) => s.project_id), { includeErrors: true })" in index
+    assert "watchJiraProgress(linked);" in index
+    assert "lines.push((link.project_name" not in index
+
+    out = _eval_jira_home_progress([
+        {
+            "includeErrors": False,
+            "links": [
+                {"project_name": "Северный Контур", "status": "idle",
+                 "status_text": "в Jira задач 39, загружено 39: новых 0, обновлено 0, без изменений 39"},
+                {"project_name": "Речной Мост", "status": "error",
+                 "status_text": "Jira не ответила за 30 секунд (https://jira.example.test)"},
+            ],
+        },
+        {
+            "includeErrors": False,
+            "links": [
+                {"project_name": "Северный Контур", "status": "idle", "status_text": "готово"},
+                {"project_name": "Тихая Гавань", "status": "running", "status_text": "читаю список задач"},
+            ],
+        },
+        {
+            "includeErrors": True,
+            "links": [
+                {"project_name": "Речной Мост", "status": "error", "status_text": "таймаут"},
+                {"project_name": "Северный Контур", "status": "idle", "status_text": "готово"},
+            ],
+        },
+    ])
+    assert out[0] == {"busy": False, "text": ""}
+    assert out[1] == {"busy": True, "text": "Загрузка из Jira. Тихая Гавань: читаю список задач"}
+    assert out[2] == {"busy": False, "text": "Jira: Речной Мост: ошибка — таймаут"}

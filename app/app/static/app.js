@@ -551,6 +551,27 @@ const PrimaryAnalitics = {
     return this.sanitizeSummaryMarkdown(this.plainifyLlmMarkup(text));
   },
 
+  /**
+   * Текст `#jira-progress` на стартовой: только queued/running и (по флагу) error.
+   * Idle-итоги и старые error без текущего прогона не показываем — они на странице проекта.
+   * Возвращает {busy, text}.
+   */
+  jiraHomeProgress(links, { includeErrors = false } = {}) {
+    const parts = [];
+    let busy = false;
+    for (const link of links || []) {
+      const name = link.project_name || link.jira_key || '';
+      if (link.status === 'queued' || link.status === 'running') {
+        busy = true;
+        parts.push(name + ': ' + (link.status_text || link.status));
+      } else if (includeErrors && link.status === 'error') {
+        parts.push(name + ': ошибка — ' + (link.status_text || link.status));
+      }
+    }
+    if (!parts.length) return { busy: false, text: '' };
+    return { busy, text: (busy ? 'Загрузка из Jira. ' : 'Jira: ') + parts.join(' · ') };
+  },
+
   /** Ключ загруженной задачи в уже экранированном HTML — ссылка на карточку Jira.
    *  spec: {base, keys}. Чужой ключ, ключ внутри кода и ключ внутри адреса не трогаем. */
   linkifyJiraKeys(html, spec) {
