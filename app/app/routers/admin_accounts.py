@@ -50,8 +50,8 @@ def _call(action):
 
 
 @router.get("/admin/accounts")
-def accounts_list(_user: Annotated[User, Depends(_admin)]):
-    return svc.list_accounts()
+def accounts_list(db: Annotated[Session, Depends(get_db)], _user: Annotated[User, Depends(_admin)]):
+    return svc.list_accounts(db)
 
 
 @router.post("/admin/accounts", status_code=status.HTTP_201_CREATED)

@@ -5,7 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const openBtn = $('nav-accounts');
   const form = $('accounts-add-form');
-  if (!openBtn || !form || !window.PrimaryAnalitics) return;
+  // PrimaryAnalitics объявлен через const в app.js: это имя страницы, не свойство window.
+  if (!openBtn || !form || typeof PrimaryAnalitics === 'undefined') return;
   openBtn.classList.remove('d-none');
 
   const ADD_ROLES = ['manager', 'admin', 'user'];
@@ -14,6 +15,17 @@
     const el = $(id);
     el.textContent = text || '';
     el.classList.toggle('d-none', !text);
+  }
+
+  function showOk(id, text) {
+    const el = $(id);
+    el.replaceChildren();
+    const mark = document.createElement('span');
+    mark.className = 'text-success me-1';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = '✓';
+    el.append(mark, document.createTextNode(text));
+    el.classList.remove('d-none');
   }
 
   function apiError(err) {
@@ -41,53 +53,55 @@
   }
   bindExclusive(form);
 
+  const ROLE_LINES = { admin: 'Администратор', manager: 'Менеджер', user: 'Заказчик' };
+  const ROLE_ORDER = ['admin', 'manager', 'user'];
+  let allItems = [];
+
   function passwordState(item) {
     if (item.reset_pending && !item.has_password) return 'ждёт новый';
     if (item.has_password) return 'задан';
     return 'ещё не задан';
   }
 
-  function render(data) {
+  function searchNeedle() {
+    const text = ($('accounts-search').value || '').trim().toLocaleLowerCase('ru');
+    return text.length >= 3 ? text : '';
+  }
+
+  function matches(item, needle) {
+    const first = item.first_name || '';
+    const last = item.last_name || '';
+    const hay = [item.login || '', first, last, (last + ' ' + first).trim(), (first + ' ' + last).trim()];
+    return hay.some((part) => part.toLocaleLowerCase('ru').includes(needle));
+  }
+
+  function visibleItems() {
+    const needle = searchNeedle();
+    if (!needle) return allItems;
+    return allItems.filter((item) => matches(item, needle));
+  }
+
+  function render() {
     const body = $('accounts-body');
+    const items = visibleItems();
     body.replaceChildren();
-    const options = data.role_options || [];
-    let rowIndex = 0;
-    for (const item of data.items || []) {
+    for (const item of items) {
       const tr = document.createElement('tr');
       const loginCell = document.createElement('td');
-      loginCell.textContent = item.login;
+      const person = document.createElement('div');
+      const named = [item.last_name, item.first_name].filter(Boolean).join(' ');
+      person.textContent = named || 'ФИО не задано';
+      const loginLine = document.createElement('div');
+      loginLine.textContent = item.login;
+      loginCell.append(person, loginLine);
       const rolesCell = document.createElement('td');
-      const fieldset = document.createElement('fieldset');
-      fieldset.className = 'd-flex flex-wrap gap-2 align-items-center mb-0';
-      const legend = document.createElement('legend');
-      legend.className = 'visually-hidden';
-      legend.textContent = 'Роли ' + item.login;
-      fieldset.append(legend);
       const have = new Set(item.roles || []);
-      for (const option of options) {
-        const wrap = document.createElement('div');
-        wrap.className = 'form-check form-check-inline mb-0';
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.className = 'form-check-input';
-        input.value = option.role;
-        input.checked = have.has(option.role);
-        input.id = 'accounts-row-' + rowIndex + '-' + option.role;
-        const label = document.createElement('label');
-        label.className = 'form-check-label';
-        label.htmlFor = input.id;
-        label.textContent = option.label;
-        wrap.append(input, label);
-        fieldset.append(wrap);
+      for (const role of ROLE_ORDER) {
+        if (!have.has(role)) continue;
+        const line = document.createElement('div');
+        line.textContent = ROLE_LINES[role];
+        rolesCell.append(line);
       }
-      const save = document.createElement('button');
-      save.type = 'button';
-      save.className = 'btn btn-sm btn-outline-secondary';
-      save.textContent = 'Сохранить';
-      save.addEventListener('click', () => saveRoles(item.login, checkedRoles(fieldset), save));
-      bindExclusive(fieldset);
-      fieldset.append(save);
-      rolesCell.append(fieldset);
       const stateCell = document.createElement('td');
       stateCell.textContent = passwordState(item);
       const actionCell = document.createElement('td');
@@ -97,16 +111,14 @@
       reset.textContent = 'Сбросить пароль';
       const canReset = item.has_password || item.reset_pending;
       reset.disabled = !canReset;
-      if (!canReset) reset.title = 'Пароль ещё не задан';
       reset.addEventListener('click', () => resetPassword(item.login, reset));
       actionCell.append(reset);
       tr.append(loginCell, rolesCell, stateCell, actionCell);
       body.append(tr);
-      rowIndex += 1;
     }
     $('accounts-loading').classList.add('d-none');
-    $('accounts-table').classList.toggle('d-none', !(data.items || []).length);
-    if (!(data.items || []).length) {
+    $('accounts-table').classList.toggle('d-none', !items.length);
+    if (!allItems.length) {
       $('accounts-loading').textContent = 'Список входа пуст.';
       $('accounts-loading').classList.remove('d-none');
     }
@@ -118,7 +130,9 @@
     $('accounts-loading').classList.remove('d-none');
     $('accounts-table').classList.add('d-none');
     try {
-      render(await PrimaryAnalitics.apiJson('/admin/accounts'));
+      const data = await PrimaryAnalitics.apiJson('/admin/accounts');
+      allItems = data.items || [];
+      render();
     } catch (err) {
       $('accounts-loading').classList.add('d-none');
       show('accounts-error', apiError(err));
@@ -130,29 +144,6 @@
     if (body.sessions_closed === false) return false;
     PrimaryAnalitics.logout();
     return true;
-  }
-
-  async function saveRoles(login, roles, button) {
-    show('accounts-error', '');
-    show('accounts-status', '');
-    if (!roles.length) return show('accounts-error', 'Выберите хотя бы одну роль');
-    button.disabled = true;
-    try {
-      const body = await PrimaryAnalitics.apiJson('/admin/accounts/roles', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ login: login, roles: roles }),
-      });
-      if (leaveIfSelf(body)) return;
-      show('accounts-status', body.sessions_closed
-        ? 'Роли сохранены. Этому человеку нужно войти снова.'
-        : 'Роли сохранены.');
-      await load();
-    } catch (err) {
-      show('accounts-error', apiError(err));
-    } finally {
-      button.disabled = false;
-    }
   }
 
   async function resetPassword(login, button) {
@@ -179,6 +170,7 @@
   openBtn.addEventListener('click', () => {
     show('accounts-error', '');
     show('accounts-status', '');
+    $('accounts-search').value = '';
     $('accounts-login').value = '';
     for (const role of ADD_ROLES) {
       const input = $('accounts-role-' + role);
@@ -188,6 +180,7 @@
     load();
   });
   $('accountsModal').addEventListener('shown.bs.modal', () => $('accounts-login').focus());
+  $('accounts-search').addEventListener('input', render);
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -209,7 +202,7 @@
         const input = $('accounts-role-' + role);
         if (input) input.checked = role === 'manager';
       }
-      show('accounts-status', 'Логин добавлен. Пароль человек задаст сам при регистрации.');
+      showOk('accounts-status', 'Логин добавлен. Пароль человек задаст сам при регистрации.');
       await load();
     } catch (err) {
       show('accounts-error', apiError(err));

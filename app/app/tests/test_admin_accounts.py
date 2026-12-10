@@ -25,10 +25,44 @@ def _roles_path() -> Path:
 def test_menu_is_in_the_shell_and_script_hides_it_from_others(client, manager_token):
     html = client.get("/", headers=_auth(manager_token)).text
     assert 'id="nav-accounts"' in html and "Администрирование" in html
-    assert 'id="accountsModal"' in html and "пароль не создаётся" in html
+    assert 'id="accountsModal"' in html and "Добавление нового пользователя" in html
+    assert "Действующие пользователи" in html and 'id="accounts-search"' in html
+    assert ">Пользователь</th>" in html and ">Логин</th>" not in html
+    assert "пароль не создаётся" not in html
+    assert "Если ничего не менять" not in html
+    assert "Кто уже в списке" not in html
     assert "/static/admin_accounts.js" in html
     script = (Path(__file__).resolve().parents[1] / "static" / "admin_accounts.js").read_text(encoding="utf-8")
     assert "primary_analitics_role') !== 'admin'" in script
+    # const PrimaryAnalitics в app.js не становится window.PrimaryAnalitics — проверка через window прячет пункт у админа.
+    assert "typeof PrimaryAnalitics === 'undefined'" in script
+    assert "!window.PrimaryAnalitics" not in script
+    assert "showOk('accounts-status', 'Логин добавлен. Пароль человек задаст сам при регистрации.')" in script
+    assert "text-success" in script and "✓" in script
+    assert "text.length >= 3" in script and "first_name" in script and "last_name" in script
+    assert "Администратор" in script and "accounts-row-" not in script and "Сохранить" not in script
+    assert "ФИО не задано" in script and "item.last_name, item.first_name" in script
+
+
+def test_list_includes_name_from_the_personal_card(client, admin_token):
+    import app.app.db as db_mod
+    from sqlalchemy import select
+
+    from app.app.models.user import User
+    from app.app.models.user_profile import UserProfile
+
+    db = db_mod.SessionLocal()
+    try:
+        user = db.scalar(select(User).where(User.name == "Admin"))
+        db.merge(UserProfile(user_id=user.id, last_name="Соколова", first_name="Елена", extra_json="{}"))
+        db.commit()
+    finally:
+        db.close()
+    listed = client.get("/admin/accounts", headers=_auth(admin_token)).json()
+    admin = next(item for item in listed["items"] if item["login"] == "Admin")
+    assert admin["first_name"] == "Елена" and admin["last_name"] == "Соколова"
+    plain = next(item for item in listed["items"] if item["login"] == "Manager")
+    assert plain["first_name"] == "" and plain["last_name"] == ""
 
 
 def test_anonymous_and_non_admin_cannot_touch_accounts(client, manager_token, user_token):
@@ -71,8 +105,14 @@ def test_add_defaults_to_manager_and_keeps_comments(client, admin_token):
     assert "password_hash" not in str(listed) and "argon" not in str(listed).lower()
     row = next(item for item in listed["items"] if item["login"] == "newbie.portal@example.com")
     assert row["roles"] == ["manager"] and row["has_password"] is False and row["reset_pending"] is False
+    allow_before = allow.read_text(encoding="utf-8")
+    roles_before = _roles_path().read_text(encoding="utf-8")
     again = client.post("/admin/accounts", json={"login": "Newbie.Portal@example.com"}, headers=_auth(admin_token))
     assert again.status_code == 409
+    assert again.json()["detail"] == "Логин «newbie.portal@example.com» уже есть в списке. Новая строка не добавлена."
+    assert allow.read_text(encoding="utf-8") == allow_before
+    assert _roles_path().read_text(encoding="utf-8") == roles_before
+    assert allow_before.lower().count("newbie.portal@example.com") == 1
 
 
 def test_rejects_injection_and_mixed_roles(client, admin_token):

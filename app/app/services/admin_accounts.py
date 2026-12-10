@@ -14,10 +14,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from filelock import FileLock, Timeout
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.app.config import Settings, get_settings
 from app.app.models.user import User
+from app.app.models.user_profile import UserProfile
 from app.app.services import personal_password
 from app.app.services.login_allowlist import load_allowlist, login_key
 from app.app.services.login_roles import (
@@ -87,19 +89,42 @@ def normalize_roles(roles: list[str] | None, *, default_manager: bool) -> list[s
     return [role for role in _ROLE_ORDER if role in picked]
 
 
-def list_accounts(settings: Settings | None = None) -> dict:
-    """Логины из списка входа, их роли и есть ли личный пароль. Хешей в ответе нет."""
+def _card_names(db: Session) -> dict[str, tuple[str, str]]:
+    """Логин (без регистра) → имя и фамилия из личной карточки. Без карточки пары нет."""
+    rows = db.execute(
+        select(User.name, UserProfile.first_name, UserProfile.last_name).outerjoin(
+            UserProfile, UserProfile.user_id == User.id
+        )
+    ).all()
+    found: dict[str, tuple[str, str]] = {}
+    for name, first, last in rows:
+        key = login_key(name or "")
+        if not key:
+            continue
+        pair = ((first or "").strip(), (last or "").strip())
+        previous = found.get(key)
+        if previous is None or (not any(previous) and any(pair)):
+            found[key] = pair
+    return found
+
+
+def list_accounts(db: Session, settings: Settings | None = None) -> dict:
+    """Логины из списка входа, их роли, имя из карточки и есть ли личный пароль. Хешей в ответе нет."""
     settings = settings or get_settings()
     allow = load_allowlist(settings.login_allowlist_path)
     mapped = load_roles_map(settings.login_roles_path)
     passwords = personal_password.all_info()
+    names = _card_names(db)
     items = []
     for key, display in allow.items():
         roles = list(mapped.get(key) or [DEFAULT_ROLE])
         info = passwords.get(key)
+        first_name, last_name = names.get(key, ("", ""))
         items.append(
             {
                 "login": display,
+                "first_name": first_name,
+                "last_name": last_name,
                 "roles": roles,
                 "role_labels": [role_label(role) for role in roles],
                 "has_password": bool(info and info.has_password),
@@ -118,7 +143,7 @@ def add_account(db: Session, actor: User, login: str, roles: list[str] | None) -
     with _lock(settings):
         allow = load_allowlist(settings.login_allowlist_path)
         if key in allow:
-            raise AccountExists("Такой логин уже есть")
+            raise AccountExists(f"Логин «{allow[key]}» уже есть в списке. Новая строка не добавлена.")
         _append_allow(settings.login_allowlist_path, display)
         try:
             _write_roles(settings.login_roles_path, key, display, chosen)
