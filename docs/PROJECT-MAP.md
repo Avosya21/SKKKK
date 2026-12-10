@@ -360,6 +360,7 @@ upload → extract (PDF/DOCX/XLSX/CSV/PPTX/OCR/vision; таблицы → markdo
 | `routers/project_mcp.py` (обмен) | `/projects/{id}/agent-*` | обмен с внешним агентом: `agent-exchange` (экран), `agent-exchange/summary`, `agent-settings` GET/PUT, `agent-verdicts` + `/{entity_id}/{action}`, `agent-inbox` + `/{qid}/draft`, `/{qid}/answer` (ответы и вердикты — только admin) |
 | `routers/project_people.py` | `/projects/{id}/people`, `/parties`, `/people-platform` | реестр людей и стороны проекта, очередь «Кто это?», согласие на голос — полный перечень в §5.14; admin и manager проекта |
 | `routers/requirement_review.py` | `/projects/{id}/requirements`, `/projects/{id}/spot-check/{entity_id}` | подтверждение требований человеком: `review`, `confirm`, `/{rid}/{action}`; читают admin и manager, решают только admin; выборочная проверка «Верно / Неверно» — admin и manager (`spot-check` объявлен до `/{rid}/{action}`) |
+| `routers/admin_accounts.py` | `/admin/accounts` | учётки входа для вошедшего администратора: список, добавление, роли, сброс личного пароля. Менеджер и заказчик — **403**. Пароль в ответ не входит (`services/admin_accounts.py`) |
 | `routers/admin_map.py` | `/admin/map`, `/admin/map/search` | страница «Карта проекта» (только admin): поиск по индексу кода и связей; читает `data/project_map.db`, боевую БД не трогает |
 | `routers/admin_map_graph.py` | `/admin/map/graph`, `/admin/map/graph/summary`, `/admin/map/graph/data`, `/admin/map/overview`, `/admin/map/overview/frame`, `/admin/map/overview/state`, `/admin/map/overview/rebuild` | страница «Граф зависимостей» (только admin): окрестность сущности, подсистема или модульный свод из графа (§16); читает выгрузку `data/project_map_graph.json`, при её отсутствии собирает граф из индекса. «Обзор карты» — просмотрщик инструмента projectmap во фрейме (`services/projectmap_view.py`) |
 | `routers/acme.py` | `/.well-known/acme-challenge` | HTTP-01 → Caddy (Let's Encrypt на IP) |
@@ -374,6 +375,7 @@ upload → extract (PDF/DOCX/XLSX/CSV/PPTX/OCR/vision; таблицы → markdo
 | Логотип **Appa** · Primary Analytics (с 2026-11-05) | `/` | `base.html` `.navbar-brand-logo`: маскот `static/brand/appa-mascot.png` (прозрачный фон) + подпись «Primary Analytics» (на телефоне скрыта; **внутри проекта** — `body.nav-in-project`, только картинка), стили — `design.css`. Иконка вкладки — `static/brand/favicon.ico` / `favicon.svg` / `apple-touch-icon.png` / `icon-192.png` / `icon-512.png` в `<head>` `base.html` и `meeting_public.html`; старые `appa-wordmark.svg` / `appa-symbol.svg` остаются в `static/brand` как запасной знак-слово | Список проектов |
 | **Выйти** (иконка у ника) | `/auth/logout` | `base.html` `#nav-logout` | `POST /auth/logout`, сброс cookie и localStorage. Перед уходом вкладка запоминает свой адрес (`sessionStorage` `primary_analitics_return` и `?next=`) |
 | **Настройки** | `GET /me/ui`, `PUT /me/ui`; Jira: `GET /jira/status`, `POST /jira/connect`, `DELETE /jira/connect` | `base.html` `#nav-ui`, окно `#uiModal` | Пункт меню пользователя рядом с «Моя карточка» и «Личный пароль». Переключатель «Главная страница»: `list` — прежний список проектов одной колонкой, `dashboard` — список слева и доска справа. Нет строки — список. Дашборд только после явного выбора. Чужое значение — **422**. Выбор свой у каждого пользователя. Ниже — подключение Jira (`#jira-settings`): видно, если задан `JIRA_BASE_URL`. Поле `#jira-token` + **Подключить Jira**; когда токен есть — имя учётки, **Проекты из Jira** (только на `/`) и **Отключить**. Токен хранится зашифрованным, в ответ не возвращается |
+| **Администрирование** | `GET /admin/accounts`, `POST /admin/accounts`, `PUT /admin/accounts/roles`, `POST /admin/accounts/reset` | `base.html` `#nav-accounts` (в меню только если в этой вкладке роль `admin`), окно `#accountsModal`, `static/admin_accounts.js` | Скрытый пункт ничего не разрешает: каждый запрос проверяет роль `admin` в сессии (`require_admin`), иначе **403**. **Добавить** пишет логин в `Login_up.txt` и роли в `Login_roles.txt` (по умолчанию только менеджер; заказчика нельзя совмещать с администратором и менеджером; пустой список администраторов не сохраняется). Пароль администратор не задаёт и не видит: человек задаёт его сам после кода. **Сохранить** у строки меняет роли; если набор ролей изменился, сессии этого логина гаснут (`bump_version`, хеш пароля остаётся). **Сбросить пароль** — тот же `personal_password.reset`: хеш стирается, старые входы гаснут, новый пароль человек задаёт сам. В список и в ответ хеш не входит. Запись файлов — целиком, под блокировкой. Действия пишутся в `user_activity_log` |
 | **к проектам** | `/` | `project.html` nav | То же |
 | `/login` | `/login` | `login.html` | Вход: логин+пароль; «Первый раз? Зарегистрироваться». Шаг кода: выбор канала, «Отправить код» (после успеха блокируется) / «Войти»; «Отправить код ещё раз» после ошибки отправки/неверного кода или через 1 мин. Карточка. JWT + cookie. Если сессия уже есть и в адресе безопасный `next` (страница этой вкладки), **302** туда, а не форма. Сам вход в этой вкладке по-прежнему открывает список проектов. Уже открытая форма входа замечает токен из другой вкладки (`storage`) и возврат на эту вкладку (`visibilitychange`) и сама уходит на свою страницу (`PrimaryAnalitics.resumeLoginTab`; адрес — `next`, `sessionStorage` или referrer) |
 | Гостевая встреча | `/m/{token}` | `meeting_public.html` | Без JWT. Нет навигации по проектам. Сырой токен не хранится — только sha256 |
@@ -1114,6 +1116,10 @@ Enroll **не** требует нажимать «Подтвердить», чт
 | Адрес | Кто | Для чего |
 |-------|-----|----------|
 | `GET /projects/{id}/open-questions` | любой участник проекта | вкладка «Вопросы к заказчику» блока «О проекте» (`#px-oq-list` в `px_agent.js`): открытые вопросы и варианты без выбора из материалов, с темой и цитатой; берёт `open_questions` из контракта (`services/contract.get_contract`) и подписи тем (`services/topics`) |
+| `GET /admin/accounts` | администратор сессии (`require_admin`) | список логинов из `Login_up.txt`: роли, задан ли пароль, ждёт ли человек новый. Хеша нет (`services/admin_accounts.py`) |
+| `POST /admin/accounts` | тот же | добавить логин в `Login_up.txt` и строку ролей в `Login_roles.txt`. Без ролей — только менеджер. Уже есть — **409**. Перенос строки, `\|` и `#` в логине — **400** |
+| `PUT /admin/accounts/roles` | тот же | заменить роли логина из списка входа. Заказчик вместе с администратором или менеджером — **400**. Последнего администратора снять нельзя. Смена набора гасит сессии этого логина |
+| `POST /admin/accounts/reset` | тот же | сбросить личный пароль (`personal_password.reset`). Пароля ещё нет — **400**. Новый пароль в ответ не входит |
 | `GET /admin/users/data` | владелец панели (логин из `Panel_users.txt`, при этом администратор) | таблица учёток страницы «Пользователи» `/admin/users`: роль, карточка, компания, согласие на голос, проекты, последний вход, сводка и значения фильтров (`services/admin_panel.py`) |
 | `GET /admin/users/activity` | тот же | общая лента действий по всем проектам; фильтры `user_id`, `project_id`, `block`, `action`, `date_from`, `date_to`, `q`, постраничность `before_id` |
 | `GET /admin/memory` | владелец панели (логин из `Panel_users.txt`, при этом администратор) | страница «Табло памяти решений» (`admin_memory.html`): метрики M1–M3, M7, M8, чек-лист приёмки платформы, история прогонов; остальным 404 |
@@ -1344,7 +1350,8 @@ data/projects/{project_id}/
 | `login_codes.py` | Одноразовые коды входа (хэш, TTL, лимиты) |
 | `b24_auth.py` | Код в личку Битрикс24 (`im.message.add` / `user.get`) |
 | `email_otp.py` | Код на email (SMTP); заказчик и запасной канал |
-| `personal_password.py` | личный пароль сотрудника: Argon2id, правила (10–128, не логин), `set_initial` / `change` / `reset`, `current_version` |
+| `personal_password.py` | личный пароль сотрудника: Argon2id, правила (10–128, не логин), `set_initial` / `change` / `reset`, `bump_version` (сессии гаснут, хеш остаётся), `current_version` |
+| `admin_accounts.py` | окно «Администрирование»: список `Login_up.txt`, добавление, роли в `Login_roles.txt`, сброс пароля. Только `require_admin`. Пароль не задаётся и не возвращается |
 | `personal_password_console.py` | список логинов и сброс личного пароля из консоли: пункт 7 меню запуска и `scripts/personal_password.py` |
 | `companies.py` | `Companies.txt` → таблица `companies` (при старте и при открытии анкеты); сторона `executor`/`customer` пользователю не показывается; убранная из файла — `active=False` |
 | `user_profile.py` | карточка: правила полей, `complete_onboarding` (всё разом + уведомление о голосе = согласие, `CONSENT_TEXT_VERSION`), `update_own`, `replace_avatar`; админ: `set_company`, `withdraw_voice_consent` (удаляет слепки), `restore_voice_consent`, `reset_profile`; `merge_profiles` при склейке дублей |
@@ -1479,7 +1486,7 @@ SQLite `data/app.db` (личные пароли — отдельная `data/cre
 | `main.py` | `all` / `api` / `worker` / `check`; `_ensure_edge` только `all`/`api` |
 | `preflight.py` | проверки до serve; в `all`/`api` — `meeting_voice` (WARN без `venvs/voice`); `personal_passwords` — argon2 и `credentials.db` при `PERSONAL_PASSWORD≠off` |
 | `credentials_db.py` | отдельная база личных паролей `data/credentials.db`: свой движок и `CredentialsBase`, таблица `personal_passwords` (ключ — логин без регистра, хеш, `pwd_version`, `reset_pending`); в тестах `PATH_OVERRIDE` |
-| `startup_llm.py` | выбор LLM при старте (`can_prompt` в PyCharm / консоли Windows); в PyCharm меню также даёт служебные пункты: **7** — сбросить личный пароль пользователя (список, номер или логин, «да»); **8** — карточки пользователей (сменить компанию, отозвать/вернуть согласие на голос, сбросить карточку); **9** — перевыпустить пароли ролей (с подтверждением, новые печатаются в консоль), после пункта меню показывается снова |
+| `startup_llm.py` | выбор LLM при старте (`can_prompt` в PyCharm / консоли Windows); в PyCharm меню также даёт служебные пункты: **7** — сбросить личный пароль пользователя (список, номер или логин, «да»; то же действие есть в окне «Администрирование»); **8** — карточки пользователей (сменить компанию, отозвать/вернуть согласие на голос, сбросить карточку); **9** — перевыпустить пароли ролей (с подтверждением, новые печатаются в консоль), после пункта меню показывается снова |
 | `exchange_bundles` | `exchange_file.py` | посылка файлов от агента: имя (уникально в проекте), вид `config_map` / `entity_deepmap` / `other`, хеш манифеста, `open` → `complete` (все файлы сошлись по sha256) → `deleted` (удалил владелец); пишет `exchange_files.open_bundle` |
 | `exchange_files` | `exchange_file.py` | файл посылки: относительный путь, размер, sha256, сколько принято (`received_bytes`), `pending` → `complete`; пишет `exchange_files.put_chunk`; сами файлы — `data/exchange_files/p<проект>/b<посылка>/files/` |
 | `mcp_call_stats` | `project_mcp_token.py` | счётчик чтения MCP: ключ × день (UTC) × инструмент — вызовы, байты ответа, ошибки; пишет `mcp_journal.record_call` на каждый `tools/call`, читает `key_stats` (список ключей, «за 7 дней») |
@@ -1992,6 +1999,7 @@ venv\Scripts\python.exe -m pytest app/app/tests asr/tests -q
 | Файл | Назначение |
 |---|---|
 | `acme.py` | Маршрут HTTP-01 проверки Let's Encrypt (`/.well-known/acme-challenge`). |
+| `admin_accounts.py` | Окно «Администрирование»: список входа, роли и сброс пароля. Только роль admin в сессии. |
 | `admin_map.py` | Страница «Карта проекта» для администратора: поиск по индексу кода, связей, БД, окружения и истории (/admin/map). |
 | `admin_map_graph.py` | Страница «Граф зависимостей» (/admin/map/graph): все сущности проекта и все связи между ними. Только admin. |
 | `admin_memory.py` | Табло памяти решений /admin/memory: метрики качества, чек-лист приёмки платформы, история прогонов (ПФ10). |
@@ -2019,6 +2027,7 @@ venv\Scripts\python.exe -m pytest app/app/tests asr/tests -q
 |---|---|
 | `acme_challenge.py` | Проброс HTTP-01 проверки Let's Encrypt к Caddy: адрес проверки и прокси-ответ (`/.well-known/acme-challenge`). |
 | `act_authors.py` | Авторы речевых актов созвона — по текущей стенограмме (docs/plans/DECISION-MEMORY-PLAN.md). |
+| `admin_accounts.py` | Учётки входа для администратора: список, добавление, роли, сброс пароля. |
 | `admin_panel.py` | Панель пользователей для владельца (/admin/users): кто зарегистрирован и что делал. |
 | `agent_gateway.py` | Шлюз обмена с внешним агентом (агент анализа конфигурации): всё, что он присылает, — недоверенные ДАННЫЕ. |
 | `agent_guide.py` | Инструкция для внешних агентов: как пользоваться базой знаний, как просить нас о чём-то и как с нами общаться. |
@@ -2191,6 +2200,7 @@ venv\Scripts\python.exe -m pytest app/app/tests asr/tests -q
 
 | Файл | Назначение |
 |---|---|
+| `admin_accounts.js` | Окно «Администрирование»: новый логин, роли и сброс пароля. Пункт меню виден только админу; каждый запрос ещё раз проверяет сервер. |
 | `admin_map_graph.js` | Страница «Граф зависимостей» (/admin/map/graph): Cytoscape-схема узлов и связей проекта. |
 | `app.css` | Общие стили портала Primary Analytics: шапка, адаптив под телефон и планшет, таблицы, кнопки |
 | `app.js` | Общий JS портала (объект PrimaryAnalitics): сессия и навигация, бейдж LLM, API-запросы, блокировка кнопок, склонения. |

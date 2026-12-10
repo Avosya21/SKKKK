@@ -3081,6 +3081,30 @@ nodes:
     tags: [auto]
     auto: true
 
+  - id: router_admin_accounts
+    kind: router
+    path: app/app/routers/admin_accounts.py
+    title: "Окно «Администрирование»: список входа, роли и сброс пароля. Только роль admin в сессии."
+    tags: [auth, ui]
+
+  - id: svc_admin_accounts
+    kind: service
+    path: app/app/services/admin_accounts.py
+    title: "Учётки входа для администратора: список, добавление, роли, сброс пароля."
+    tags: [auth]
+
+  - id: static_admin_accounts
+    kind: file
+    path: app/app/static/admin_accounts.js
+    title: "Окно «Администрирование»: новый логин, роли и сброс пароля."
+    tags: [ui, auth]
+
+  - id: ui_nav_accounts
+    kind: ui_action
+    path: app/app/templates/base.html#nav-accounts
+    title: "Администрирование: логины, роли и сброс пароля"
+    tags: [ui, auth]
+
   - id: script_scan_personal_data
     kind: file
     path: scripts/scan_personal_data.py
@@ -4192,6 +4216,14 @@ edges:
   - {from: svc_login_allowlist, to: file_login_allowlist, relation: reads}
   - {from: router_auth, to: svc_login_roles, relation: calls}
   - {from: svc_login_roles, to: file_login_roles, relation: reads}
+  - {from: fastapi_main, to: router_admin_accounts, relation: mounts}
+  - {from: router_admin_accounts, to: svc_admin_accounts, relation: calls}
+  - {from: svc_admin_accounts, to: file_login_allowlist, relation: writes}
+  - {from: svc_admin_accounts, to: file_login_roles, relation: writes}
+  - {from: svc_admin_accounts, to: svc_personal_password, relation: calls}
+  - {from: svc_admin_accounts, to: svc_user_activity, relation: calls}
+  - {from: ui_nav_accounts, to: router_admin_accounts, relation: opens}
+  - {from: static_admin_accounts, to: router_admin_accounts, relation: calls}
   - {from: router_auth, to: svc_login_codes, relation: calls}
   - {from: router_auth, to: svc_b24_auth, relation: calls}
   - {from: router_auth, to: svc_email_otp, relation: calls}

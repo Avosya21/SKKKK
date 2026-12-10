@@ -178,6 +178,25 @@ def change(login: str, current: str, new: str, confirm: str) -> int:
     return version
 
 
+def bump_version(login: str) -> int:
+    """Увеличить версию, не трогая хеш: старые сессии гаснут, пароль остаётся.
+
+    Нет строки — человек ещё не задавал пароль, создавать её нельзя (иначе «первый пароль» станет сменой).
+    Возвращает 0, если гасить нечего.
+    """
+    key = login_key(login)
+    with credentials_session() as db:
+        row = db.get(PersonalPassword, key)
+        if row is None:
+            return 0
+        row.pwd_version += 1
+        row.updated_at = _utcnow()
+        db.commit()
+        version = row.pwd_version
+    _remember_version(key, version)
+    return version
+
+
 def reset(login: str) -> int:
     """Сброс админом: хеш удаляется, версия растёт (строка остаётся, чтобы версия не вернулась к 0)."""
     key = login_key(login)

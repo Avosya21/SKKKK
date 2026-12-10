@@ -26,7 +26,7 @@
       {% block nav_changelog %}{% endblock %}
       <span class="badge rounded-pill text-bg-secondary d-none" id="nav-llm" title="LLM-провайдер"></span>
       <div class="nav-session d-none align-items-center gap-1" id="nav-session">
-        {# Меню пользователя: фото и имя из карточки; «Моя карточка», «Личный пароль», «Настройки». «Выйти» — отдельной кнопкой. #}
+        {# Меню пользователя: фото и имя из карточки; «Моя карточка», «Личный пароль», «Настройки», «Администрирование» (пункт виден админу, доступ проверяет сервер). «Выйти» — отдельной кнопкой. #}
         <div class="dropdown nav-me">
           <button type="button" class="btn nav-logout nav-me-btn" id="nav-me" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Меню пользователя" title="Меню пользователя">
             <img id="nav-avatar" class="nav-avatar d-none" alt="" width="24" height="24">
@@ -36,6 +36,7 @@
             <li><button type="button" class="dropdown-item d-none" id="nav-profile">Моя карточка</button></li>
             <li><button type="button" class="dropdown-item d-none" id="nav-password">Личный пароль</button></li>
             <li><button type="button" class="dropdown-item" id="nav-ui">Настройки</button></li>
+            <li><button type="button" class="dropdown-item d-none" id="nav-accounts">Администрирование</button></li>
           </ul>
         </div>
         <button type="button" class="btn nav-logout" id="nav-logout" aria-label="Выйти" title="Выйти">
@@ -171,10 +172,65 @@
     </div>
   </div>
 </div>
+<div class="modal fade" id="accountsModal" tabindex="-1" aria-labelledby="accounts-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="accounts-title">Администрирование</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-3" id="accounts-lead">Новый человек попадает в список входа и задаёт пароль сам, после кода на почту или в Битрикс24. Здесь пароль не создаётся и не показывается.</p>
+        <form id="accounts-add-form" autocomplete="off">
+          <div class="mb-3">
+            <label class="form-label" for="accounts-login">Логин</label>
+            <input class="form-control" id="accounts-login" name="login" autocomplete="off" maxlength="200" required>
+          </div>
+          <fieldset class="mb-3">
+            <legend class="form-label mb-2">Роли</legend>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="accounts-role-manager" value="manager" checked>
+              <label class="form-check-label" for="accounts-role-manager">Менеджер</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="accounts-role-admin" value="admin">
+              <label class="form-check-label" for="accounts-role-admin">Админ</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="accounts-role-user" value="user">
+              <label class="form-check-label" for="accounts-role-user">Заказчик</label>
+            </div>
+            <div class="form-text">Если ничего не менять, будет только менеджер. Заказчика нельзя совмещать с администратором и менеджером.</div>
+          </fieldset>
+          <button type="submit" class="btn btn-primary primaryanalitics-action-btn" id="accounts-add" data-idle-label="Добавить">Добавить</button>
+        </form>
+        <div class="alert alert-danger d-none mt-3 mb-0" id="accounts-error" role="alert"></div>
+        <div class="small mt-3 d-none" id="accounts-status" role="status"></div>
+        <h3 class="h6 mt-4">Кто уже в списке</h3>
+        <p class="form-text mb-2" id="accounts-loading">Загружаю список…</p>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0 d-none" id="accounts-table">
+            <caption class="visually-hidden">Логины, роли и сброс пароля</caption>
+            <thead>
+              <tr>
+                <th scope="col">Логин</th>
+                <th scope="col">Роли</th>
+                <th scope="col">Пароль</th>
+                <th scope="col"><span class="visually-hidden">Действия</span></th>
+              </tr>
+            </thead>
+            <tbody id="accounts-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <script src="/static/errors_ru.js?v=1"></script>
 <script src="/static/app.js?v=10"></script>
 <script src="/static/meeting_local_record.js?v=a12"></script>
 <script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/static/admin_accounts.js?v=1"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

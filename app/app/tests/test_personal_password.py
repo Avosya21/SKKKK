@@ -31,6 +31,16 @@ def test_set_and_verify_case_insensitive_login(pp):
     assert not pp.verify("Admin", GOOD + "x")
 
 
+def test_bump_version_keeps_the_password(pp):
+    pp.set_initial("Admin", GOOD, GOOD)
+    assert pp.bump_version("Admin") == 2
+    assert pp.verify("Admin", GOOD)
+    assert pp.current_version("Admin") == 2
+    assert not pp.info("Admin").reset_pending
+    assert pp.bump_version("nobody-yet") == 0
+    assert not pp.has_password("nobody-yet")
+
+
 def test_hash_is_argon2_and_not_plain(pp):
     from app.app.credentials_db import PersonalPassword, credentials_session
 
